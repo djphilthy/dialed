@@ -1,0 +1,468 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black">
+<meta name="apple-mobile-web-app-title" content="Voicemail">
+<meta name="theme-color" content="#1c1c1e">
+<link rel="manifest" href="manifest.json">
+<link rel="apple-touch-icon" href="icons/icon-192.png">
+<title>Voicemail</title>
+<style>
+*{box-sizing:border-box;margin:0;padding:0;-webkit-tap-highlight-color:transparent}
+html,body{height:100%;background:#000;font-family:-apple-system,BlinkMacSystemFont,'SF Pro Text',sans-serif;overflow:hidden}
+#app{position:fixed;inset:0;background:#1c1c1e;display:flex;flex-direction:column;max-width:430px;margin:0 auto}
+/* safe area */
+#header{background:#1c1c1e;padding:calc(env(safe-area-inset-top) + 12px) 20px 10px;border-bottom:.5px solid #3a3a3c;flex-shrink:0}
+#header h1{color:#fff;font-size:22px;font-weight:700;letter-spacing:-.3px}
+#header p{color:#8e8e93;font-size:13px;margin-top:2px}
+#tabs{display:flex;background:#1c1c1e;border-bottom:.5px solid #3a3a3c;flex-shrink:0}
+.tab{flex:1;padding:10px 0;text-align:center;font-size:13px;color:#8e8e93;cursor:pointer;border-bottom:2px solid transparent;font-weight:500;user-select:none}
+.tab.active{color:#30d158;border-bottom-color:#30d158}
+/* views */
+#list-view,#record-view{flex:1;overflow-y:auto;-webkit-overflow-scrolling:touch;padding-bottom:calc(env(safe-area-inset-bottom) + 24px)}
+.hidden{display:none!important}
+/* inbox */
+.vm-item{display:flex;align-items:flex-start;gap:12px;padding:14px 20px;border-bottom:.5px solid #3a3a3c;cursor:pointer;-webkit-user-select:none;user-select:none}
+.vm-item:active{background:#2c2c2e}
+.vm-dot{width:10px;height:10px;border-radius:50%;background:transparent;margin-top:5px;flex-shrink:0}
+.vm-item.new .vm-dot{background:#30d158}
+.vm-icon{width:40px;height:40px;border-radius:50%;background:#2c2c2e;border:.5px solid #3a3a3c;display:flex;align-items:center;justify-content:center;flex-shrink:0}
+.vm-icon svg{width:22px;height:22px;stroke:#30d158;fill:none;stroke-width:1.5;stroke-linecap:round;stroke-linejoin:round}
+.vm-info{flex:1;min-width:0}
+.vm-label{color:#fff;font-size:16px;font-weight:500;margin-bottom:2px}
+.vm-meta{color:#8e8e93;font-size:12px;margin-bottom:4px}
+.vm-snippet{color:#636366;font-size:12px;line-height:1.4;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.vm-dur{color:#8e8e93;font-size:12px;flex-shrink:0}
+/* empty */
+.empty{text-align:center;padding:80px 20px}
+.empty svg{width:52px;height:52px;stroke:#3a3a3c;fill:none;stroke-width:1.5;stroke-linecap:round;stroke-linejoin:round;margin-bottom:12px}
+.empty p{color:#636366;font-size:15px;line-height:1.5}
+/* record view */
+#record-view{padding:20px 20px calc(env(safe-area-inset-bottom) + 24px)}
+.rec-title{color:#fff;font-size:18px;font-weight:600;margin-bottom:2px}
+.rec-sub{color:#8e8e93;font-size:13px;margin-bottom:20px}
+#status-pill{display:none;background:#ff3b30;border-radius:8px;padding:5px 14px;color:#fff;font-size:12px;font-weight:600;letter-spacing:.4px;text-align:center;margin-bottom:12px;animation:pulse 1.2s ease-in-out infinite}
+#status-pill.on{display:block}
+@keyframes pulse{0%,100%{opacity:1}50%{opacity:.6}}
+#wv-box{background:#2c2c2e;border-radius:12px;padding:14px;margin-bottom:16px;border:.5px solid #3a3a3c}
+#wv{display:flex;align-items:center;justify-content:center;gap:3px;height:48px;margin-bottom:8px}
+.bar{width:3px;border-radius:2px;background:#636366;transition:height .08s ease}
+.bar.rec{background:#30d158}
+.bar.play{background:#007aff}
+#wv-prog{height:2px;background:#3a3a3c;border-radius:1px;margin-top:6px}
+#wv-fill{height:100%;background:#30d158;border-radius:1px;width:0%;transition:width .15s}
+#timer{color:#ffffffcc;font-size:14px;font-variant-numeric:tabular-nums;font-family:'SF Mono',monospace;letter-spacing:1px;margin-top:6px;text-align:center}
+#qlabel{color:#636366;font-size:11px;letter-spacing:.5px;text-align:center;margin-top:3px}
+#controls{display:flex;align-items:center;justify-content:center;gap:32px;margin-bottom:20px}
+#del-btn,#play-btn{width:48px;height:48px;border-radius:50%;background:#2c2c2e;border:.5px solid #3a3a3c;display:flex;align-items:center;justify-content:center;cursor:pointer}
+#del-btn:active,#play-btn:active{background:#3a3a3c}
+#del-btn svg{stroke:#ff3b30;width:20px;height:20px;fill:none;stroke-width:1.5;stroke-linecap:round;stroke-linejoin:round}
+#play-btn svg{stroke:#007aff;width:20px;height:20px;fill:none;stroke-width:1.5;stroke-linecap:round;stroke-linejoin:round}
+#rec-btn{width:72px;height:72px;border-radius:50%;background:#ff3b30;border:none;cursor:pointer;display:flex;align-items:center;justify-content:center}
+#rec-btn:active{opacity:.85}
+#rec-inner{width:28px;height:28px;border-radius:50%;background:#fff;transition:border-radius .15s,width .15s,height .15s}
+#rec-btn.on #rec-inner{border-radius:5px;width:22px;height:22px}
+.btn-row{display:flex;flex-direction:column;gap:10px;margin-bottom:16px}
+.action-btn{width:100%;padding:14px;border-radius:12px;border:none;font-size:15px;font-weight:600;cursor:pointer;font-family:-apple-system,sans-serif}
+#save-btn{background:#30d158;color:#000}
+#save-btn:active{background:#28b14a}
+#save-btn:disabled{background:#2c2c2e;color:#636366;cursor:default}
+#tx-btn{background:#2c2c2e;border:.5px solid #3a3a3c;color:#007aff}
+#tx-btn:active{background:#3a3a3c}
+#tx-btn:disabled{color:#636366;cursor:default}
+#tx-box{background:#2c2c2e;border-radius:12px;padding:14px;border:.5px solid #3a3a3c;color:#ffffffdd;font-size:14px;line-height:1.6;min-height:60px;display:none;white-space:pre-wrap;word-break:break-word}
+#tx-box.loading{color:#8e8e93;font-style:italic}
+/* speech not supported */
+#nospeech{background:#2c2c2e;border-radius:10px;padding:12px;border:.5px solid #3a3a3c;color:#ff9f0a;font-size:13px;line-height:1.5;display:none;margin-bottom:12px}
+/* detail overlay */
+#detail{position:absolute;inset:0;background:#1c1c1e;display:flex;flex-direction:column;z-index:10;transform:translateX(100%);transition:transform .28s cubic-bezier(.4,0,.2,1)}
+#detail.open{transform:translateX(0)}
+#detail-hdr{padding:calc(env(safe-area-inset-top) + 12px) 20px 10px;border-bottom:.5px solid #3a3a3c;display:flex;align-items:center;gap:10px;flex-shrink:0}
+#back-btn{background:none;border:none;color:#007aff;font-size:16px;cursor:pointer;display:flex;align-items:center;gap:2px;font-family:-apple-system,sans-serif;padding:4px 0}
+#back-btn svg{width:18px;height:18px;stroke:#007aff;fill:none;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+#d-label{color:#fff;font-size:17px;font-weight:600}
+#d-meta{color:#8e8e93;font-size:12px;margin-left:auto}
+#detail-body{flex:1;overflow-y:auto;-webkit-overflow-scrolling:touch;padding:16px 20px calc(env(safe-area-inset-bottom) + 24px)}
+.d-wv-box{background:#2c2c2e;border-radius:12px;padding:14px;margin-bottom:14px;border:.5px solid #3a3a3c}
+#d-bars{display:flex;align-items:center;gap:2px;height:40px;margin-bottom:10px}
+.d-bar{width:3px;border-radius:2px;background:#3a3a3c;flex-shrink:0}
+.d-bar.played{background:#007aff}
+.d-row{display:flex;align-items:center;gap:10px}
+#d-play{width:36px;height:36px;border-radius:50%;background:#007aff;border:none;cursor:pointer;display:flex;align-items:center;justify-content:center;flex-shrink:0}
+#d-play svg{stroke:#fff;width:16px;height:16px;fill:none;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+#d-scrub{flex:1;cursor:pointer}
+#d-time{color:#8e8e93;font-size:12px;font-variant-numeric:tabular-nums;min-width:32px;text-align:right}
+.qbadge{display:inline-flex;align-items:center;gap:5px;background:#2c2c2e;border:.5px solid #3a3a3c;border-radius:6px;padding:3px 8px;color:#8e8e93;font-size:11px;margin-bottom:14px;letter-spacing:.4px}
+.qdot{width:5px;height:5px;border-radius:50%;background:#ff9f0a}
+.tx-label{color:#636366;font-size:11px;font-weight:600;letter-spacing:.8px;text-transform:uppercase;margin-bottom:6px}
+.tx-text{background:#2c2c2e;border-radius:10px;padding:12px;color:#ffffffdd;font-size:14px;line-height:1.65;border:.5px solid #3a3a3c;white-space:pre-wrap;word-break:break-word}
+.d-action{width:100%;padding:12px;border-radius:12px;background:#2c2c2e;border:.5px solid #3a3a3c;font-size:15px;font-weight:500;cursor:pointer;font-family:-apple-system,sans-serif;margin-top:8px}
+#d-tx-btn{color:#007aff}
+#d-del-btn{color:#ff3b30}
+#d-tx-box{background:#2c2c2e;border-radius:10px;padding:12px;border:.5px solid #3a3a3c;color:#ffffffdd;font-size:14px;line-height:1.65;margin-top:10px;display:none;white-space:pre-wrap;word-break:break-word}
+</style>
+</head>
+<body>
+<div id="app">
+  <div id="header">
+    <h1>Voicemail</h1>
+    <p>Voice memos to yourself</p>
+  </div>
+  <div id="tabs">
+    <div class="tab active" id="tab-inbox" onclick="showTab('inbox')">Inbox</div>
+    <div class="tab" id="tab-record" onclick="showTab('record')">New Memo</div>
+  </div>
+
+  <!-- INBOX -->
+  <div id="list-view">
+    <div id="vm-list"></div>
+    <div class="empty hidden" id="empty">
+      <svg viewBox="0 0 24 24"><path d="M5 4h14a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2z"/><path d="M16 2v4M8 2v4M3 10h18"/><circle cx="9" cy="15" r="1" fill="currentColor" stroke="none"/><circle cx="12" cy="15" r="1" fill="currentColor" stroke="none"/><circle cx="15" cy="15" r="1" fill="currentColor" stroke="none"/></svg>
+      <p>No voicemails yet.<br>Tap New Memo to get started.</p>
+    </div>
+  </div>
+
+  <!-- RECORD -->
+  <div id="record-view" class="hidden">
+    <p class="rec-title">Leave a Voicemail</p>
+    <p class="rec-sub">Record a message to your future self</p>
+    <div id="status-pill">● REC</div>
+    <div id="wv-box">
+      <div id="wv"></div>
+      <div id="wv-prog"><div id="wv-fill"></div></div>
+      <div id="timer">0:00</div>
+      <div id="qlabel">Ready to record</div>
+    </div>
+    <div id="controls">
+      <div id="del-btn" role="button" aria-label="Delete draft" onclick="deleteDraft()">
+        <svg viewBox="0 0 24 24"><polyline points="3 6 5 6 21 6"/><path d="M19 6l-1 14H6L5 6"/><path d="M10 11v6M14 11v6"/><path d="M9 6V4h6v2"/></svg>
+      </div>
+      <div id="rec-btn" role="button" aria-label="Record" onclick="toggleRec()">
+        <div id="rec-inner"></div>
+      </div>
+      <div id="play-btn" role="button" aria-label="Play" onclick="togglePlay()">
+        <svg id="play-icon" viewBox="0 0 24 24"><polygon points="5 3 19 12 5 21 5 3"/></svg>
+      </div>
+    </div>
+    <div id="nospeech">⚠ On-device transcription isn't available in this browser. Try Safari on iOS 17+.</div>
+    <div class="btn-row">
+      <button class="action-btn" id="save-btn" onclick="saveMemo()" disabled>Save to Inbox</button>
+      <button class="action-btn" id="tx-btn" onclick="transcribeDraft()" disabled>✦ Transcribe (on-device)</button>
+    </div>
+    <div id="tx-box"></div>
+  </div>
+
+  <!-- DETAIL OVERLAY -->
+  <div id="detail">
+    <div id="detail-hdr">
+      <button id="back-btn" onclick="closeDetail()">
+        <svg viewBox="0 0 24 24"><polyline points="15 18 9 12 15 6"/></svg>
+        Back
+      </button>
+      <span id="d-label"></span>
+      <span id="d-meta"></span>
+    </div>
+    <div id="detail-body"></div>
+  </div>
+</div>
+
+<script>
+// ── state ──────────────────────────────────────────────────────────────────
+let memos = JSON.parse(localStorage.getItem('vms') || '[]');
+let isRec = false, mr = null, chunks = [], blob = null, url = null;
+let draftAudio = null, draftPlaying = false;
+let recStart = 0, recTimer = null, wvTimer = null;
+let bars = [], detailAudio = null, detailPlaying = false;
+const LABELS = ['Reminder','Idea','Note to self','Quick thought','Task','Follow-up','Memo','Idea drop'];
+const speechOK = 'webkitSpeechRecognition' in window || 'SpeechRecognition' in window;
+
+// ── utils ──────────────────────────────────────────────────────────────────
+const $=id=>document.getElementById(id);
+function fmt(s){const m=Math.floor(s/60),sec=Math.floor(s%60);return`${m}:${sec.toString().padStart(2,'0')}`}
+function rel(d){const t=(Date.now()-new Date(d).getTime())/1e3;if(t<60)return'Just now';if(t<3600)return Math.floor(t/60)+'m ago';if(t<86400)return Math.floor(t/3600)+'h ago';return new Date(d).toLocaleDateString('en-US',{month:'short',day:'numeric'})}
+function randLabel(){return LABELS[Math.floor(Math.random()*LABELS.length)]}
+function save(){
+  // store without blob (blobs don't survive localStorage); url is object url, skip
+  const data=memos.map(m=>({id:m.id,label:m.label,date:m.date,duration:m.duration,transcript:m.transcript,isNew:m.isNew,bars:m.bars}));
+  localStorage.setItem('vms',JSON.stringify(data));
+}
+
+// ── waveform bars ──────────────────────────────────────────────────────────
+function initBars(n=48){
+  const wv=$('wv'); wv.innerHTML=''; bars=[];
+  for(let i=0;i<n;i++){const b=document.createElement('div');b.className='bar';b.style.height='4px';wv.appendChild(b);bars.push(b);}
+}
+function animBars(cls){bars.forEach(b=>{b.className='bar '+cls;b.style.height=(4+Math.random()*40)+'px'})}
+function freezeBars(){bars.forEach(b=>{b.className='bar';b.style.height=(4+Math.random()*36)+'px'})}
+function randBarData(n=64){return Array.from({length:n},()=>4+Math.random()*36)}
+
+// ── audio processing (compressed aesthetic) ───────────────────────────────
+async function processAudio(raw){
+  try{
+    const ctx=new(window.AudioContext||window.webkitAudioContext)();
+    const buf=await ctx.decodeAudioData(await raw.arrayBuffer());
+    const sr=Math.min(buf.sampleRate,22050);
+    const off=new OfflineAudioContext(1,buf.length,sr);
+    const src=off.createBufferSource(); src.buffer=buf;
+    const bp=off.createBiquadFilter(); bp.type='bandpass'; bp.frequency.value=2200; bp.Q.value=0.55;
+    const g=off.createGain(); g.gain.value=0.9;
+    src.connect(bp); bp.connect(g); g.connect(off.destination); src.start(0);
+    const rendered=await off.startRendering();
+    const ch=rendered.getChannelData(0);
+    for(let i=0;i<ch.length;i++) ch[i]+=(Math.random()-.5)*.018;
+    await ctx.close();
+    return wavBlob(rendered);
+  }catch{return raw;}
+}
+function wavBlob(buf){
+  const nc=buf.numberOfChannels,sr=buf.sampleRate,len=buf.length;
+  const ab=new ArrayBuffer(44+len*2),v=new DataView(ab);
+  const ws=(o,s)=>{for(let i=0;i<s.length;i++)v.setUint8(o+i,s.charCodeAt(i))};
+  ws(0,'RIFF');v.setUint32(4,36+len*2,true);ws(8,'WAVE');ws(12,'fmt ');
+  v.setUint32(16,16,true);v.setUint16(20,1,true);v.setUint16(22,nc,true);
+  v.setUint32(24,sr,true);v.setUint32(28,sr*2,true);v.setUint16(32,2,true);v.setUint16(34,16,true);
+  ws(36,'data');v.setUint32(40,len*2,true);
+  let off=44; const d=buf.getChannelData(0);
+  for(let i=0;i<len;i++){const s=Math.max(-1,Math.min(1,d[i]));v.setInt16(off,s<0?s*0x8000:s*0x7FFF,true);off+=2;}
+  return new Blob([ab],{type:'audio/wav'});
+}
+
+// ── recording ─────────────────────────────────────────────────────────────
+async function toggleRec(){
+  if(!isRec){
+    try{
+      const stream=await navigator.mediaDevices.getUserMedia({audio:true});
+      chunks=[]; mr=new MediaRecorder(stream);
+      mr.ondataavailable=e=>{if(e.data.size>0)chunks.push(e.data)};
+      mr.onstop=async()=>{
+        stream.getTracks().forEach(t=>t.stop());
+        const raw=new Blob(chunks,{type:'audio/webm'});
+        blob=await processAudio(raw);
+        url=URL.createObjectURL(blob);
+        draftAudio=new Audio(url);
+        draftAudio.onended=()=>{draftPlaying=false;$('play-icon').innerHTML='<polygon points="5 3 19 12 5 21 5 3"/>'; freezeBars()};
+        $('save-btn').disabled=$('tx-btn').disabled=false;
+        $('qlabel').textContent='64kbps · Compressed · Vintage';
+      };
+      mr.start(); isRec=true; recStart=Date.now();
+      $('rec-btn').classList.add('on'); $('status-pill').classList.add('on');
+      $('qlabel').textContent='● Recording...';
+      initBars();
+      wvTimer=setInterval(()=>animBars('rec'),80);
+      recTimer=setInterval(()=>{
+        const s=(Date.now()-recStart)/1e3;
+        $('timer').textContent=fmt(s);
+        $('wv-fill').style.width=Math.min(s/120*100,100)+'%';
+      },200);
+    }catch{$('qlabel').textContent='Mic access denied'}
+  } else {
+    clearInterval(wvTimer); clearInterval(recTimer);
+    mr.stop(); isRec=false;
+    $('rec-btn').classList.remove('on'); $('status-pill').classList.remove('on');
+    freezeBars();
+  }
+}
+
+// ── draft playback ────────────────────────────────────────────────────────
+function togglePlay(){
+  if(!draftAudio)return;
+  if(draftPlaying){
+    draftAudio.pause(); draftPlaying=false;
+    $('play-icon').innerHTML='<polygon points="5 3 19 12 5 21 5 3"/>'; freezeBars();
+  } else {
+    draftAudio.play(); draftPlaying=true;
+    $('play-icon').innerHTML='<rect x="6" y="4" width="4" height="16"/><rect x="14" y="4" width="4" height="16"/>';
+    setInterval(()=>animBars('play'),80);
+  }
+}
+
+function deleteDraft(){
+  if(draftAudio){draftAudio.pause();draftAudio=null;}
+  blob=url=null; draftPlaying=false;
+  $('save-btn').disabled=$('tx-btn').disabled=true;
+  $('timer').textContent='0:00'; $('qlabel').textContent='Ready to record';
+  $('tx-box').style.display='none'; $('tx-box').textContent='';
+  $('wv-fill').style.width='0%';
+  $('play-icon').innerHTML='<polygon points="5 3 19 12 5 21 5 3"/>';
+  initBars();
+}
+
+// ── on-device transcription ───────────────────────────────────────────────
+function transcribe(onResult, onError){
+  const SR=window.SpeechRecognition||window.webkitSpeechRecognition;
+  if(!SR){onError('not-supported');return;}
+  const r=new SR();
+  r.continuous=true; r.interimResults=false; r.lang='en-US';
+  // request on-device if available (iOS 17.4+)
+  if('ondevice' in r) r.ondevice=true;
+  let transcript='';
+  r.onresult=e=>{for(let i=e.resultIndex;i<e.results.length;i++) if(e.results[i].isFinal) transcript+=e.results[i][0].transcript+' ';};
+  r.onerror=e=>onError(e.error);
+  r.onend=()=>onResult(transcript.trim());
+  // play audio and transcribe simultaneously
+  r.start();
+  return r;
+}
+
+function transcribeDraft(){
+  if(!draftAudio)return;
+  const btn=$('tx-btn'), box=$('tx-box');
+  btn.disabled=true; btn.textContent='Listening...';
+  box.style.display='block'; box.className='loading'; box.textContent='Playing and transcribing...';
+
+  // replay audio while recognition listens
+  const a=new Audio(url);
+  const rec=transcribe(
+    text=>{
+      box.className=''; box.textContent=text||'(Nothing detected)';
+      btn.textContent='✦ Transcribe (on-device)'; btn.disabled=false;
+    },
+    err=>{
+      if(err==='not-supported'){
+        box.className=''; box.textContent='';
+        box.style.display='none';
+        $('nospeech').style.display='block';
+      } else {
+        box.className=''; box.textContent='Could not transcribe. Try again.';
+      }
+      btn.textContent='✦ Transcribe (on-device)'; btn.disabled=false;
+    }
+  );
+  if(rec){
+    a.play();
+    a.onended=()=>{setTimeout(()=>rec.stop(),800)};
+  }
+}
+
+// ── save ──────────────────────────────────────────────────────────────────
+function saveMemo(){
+  if(!blob)return;
+  const transcript=$('tx-box').textContent||'';
+  const memo={
+    id:Date.now(), label:randLabel(), date:new Date().toISOString(),
+    blob, url, duration:$('timer').textContent,
+    transcript, isNew:true, bars:randBarData()
+  };
+  memos.unshift(memo); save(); renderList(); deleteDraft(); showTab('inbox');
+}
+
+// ── render inbox ──────────────────────────────────────────────────────────
+function renderList(){
+  const list=$('vm-list'), empty=$('empty');
+  if(!memos.length){list.innerHTML='';empty.classList.remove('hidden');return;}
+  empty.classList.add('hidden');
+  list.innerHTML=memos.map((m,i)=>`
+    <div class="vm-item${m.isNew?' new':''}" onclick="openDetail(${i})">
+      <div class="vm-dot"></div>
+      <div class="vm-icon"><svg viewBox="0 0 24 24"><path d="M5 4h14a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2z"/><line x1="8" y1="10" x2="16" y2="10"/><line x1="8" y1="14" x2="12" y2="14"/></svg></div>
+      <div class="vm-info">
+        <div class="vm-label">${m.label}</div>
+        <div class="vm-meta">${rel(m.date)}${m.transcript?' · Transcribed':''}</div>
+        <div class="vm-snippet">${m.transcript||'No transcript'}</div>
+      </div>
+      <div class="vm-dur">${m.duration}</div>
+    </div>`).join('');
+}
+
+// ── detail view ───────────────────────────────────────────────────────────
+function openDetail(i){
+  const m=memos[i]; m.isNew=false; save(); renderList();
+  $('d-label').textContent=m.label; $('d-meta').textContent=rel(m.date);
+  // build body
+  const barHtml=m.bars.map((h,j)=>`<div class="d-bar" id="db${j}" style="height:${h}px"></div>`).join('');
+  $('detail-body').innerHTML=`
+    <div class="d-wv-box">
+      <div id="d-bars">${barHtml}</div>
+      <div class="d-row">
+        <button id="d-play" onclick="toggleDetail()" aria-label="Play">
+          <svg id="d-play-icon" viewBox="0 0 24 24"><polygon points="5 3 19 12 5 21 5 3"/></svg>
+        </button>
+        <input id="d-scrub" type="range" min="0" max="100" value="0" oninput="scrubDetail(this.value)">
+        <span id="d-time">0:00</span>
+      </div>
+    </div>
+    <div class="qbadge"><div class="qdot"></div>64kbps · Compressed · Vintage</div>
+    ${m.transcript?`<div class="tx-label">Transcript</div><div class="tx-text">${m.transcript}</div>`:`
+      <button class="d-action" id="d-tx-btn" onclick="transcribeDetail(${i})">✦ Transcribe (on-device)</button>
+      <div id="d-tx-box"></div>`}
+    <button class="d-action" id="d-del-btn" onclick="deleteDetail(${i})">Delete</button>
+  `;
+  // audio — use stored url if available, else reconstruct from blob
+  if(m.url){
+    detailAudio=new Audio(m.url);
+  } else {
+    detailAudio=null; // memo loaded from localStorage won't have blob
+  }
+  if(detailAudio){
+    detailAudio.ontimeupdate=()=>{
+      const pct=(detailAudio.currentTime/(detailAudio.duration||1))*100;
+      $('d-scrub').value=pct; $('d-time').textContent=fmt(detailAudio.currentTime);
+      const filled=Math.floor(pct/100*m.bars.length);
+      m.bars.forEach((_,j)=>{const el=$('db'+j);if(el)el.className='d-bar'+(j<filled?' played':'')});
+    };
+    detailAudio.onended=()=>{
+      detailPlaying=false;
+      $('d-play-icon').innerHTML='<polygon points="5 3 19 12 5 21 5 3"/>';
+      m.bars.forEach((_,j)=>{const el=$('db'+j);if(el)el.className='d-bar'});
+    };
+  } else {
+    $('d-play').disabled=true; $('d-play').style.opacity='.3';
+  }
+  $('detail').classList.add('open');
+}
+
+function toggleDetail(){
+  if(!detailAudio)return;
+  if(detailPlaying){
+    detailAudio.pause(); detailPlaying=false;
+    $('d-play-icon').innerHTML='<polygon points="5 3 19 12 5 21 5 3"/>';
+  } else {
+    detailAudio.play(); detailPlaying=true;
+    $('d-play-icon').innerHTML='<rect x="6" y="4" width="4" height="16"/><rect x="14" y="4" width="4" height="16"/>';
+  }
+}
+function scrubDetail(v){if(detailAudio&&detailAudio.duration)detailAudio.currentTime=(v/100)*detailAudio.duration;}
+
+function transcribeDetail(i){
+  const m=memos[i]; if(!m.url)return;
+  const btn=$('d-tx-btn'), box=$('d-tx-box');
+  if(!btn||!box)return;
+  btn.disabled=true; btn.textContent='Listening...';
+  box.style.display='block'; box.textContent='Playing and transcribing...';
+  const a=new Audio(m.url);
+  const rec=transcribe(
+    text=>{m.transcript=text||'(Nothing detected)';save();box.textContent=m.transcript;btn.style.display='none';},
+    err=>{box.textContent=err==='not-supported'?'On-device transcription not available in this browser.':'Could not transcribe.';btn.disabled=false;btn.textContent='✦ Transcribe (on-device)';}
+  );
+  if(rec){a.play();a.onended=()=>{setTimeout(()=>rec.stop(),800)};}
+}
+
+function deleteDetail(i){memos.splice(i,1);save();closeDetail();renderList();}
+function closeDetail(){
+  if(detailAudio){detailAudio.pause();detailAudio=null;}detailPlaying=false;
+  $('detail').classList.remove('open');
+}
+
+// ── tabs ──────────────────────────────────────────────────────────────────
+function showTab(t){
+  $('tab-inbox').className='tab'+(t==='inbox'?' active':'');
+  $('tab-record').className='tab'+(t==='record'?' active':'');
+  $('list-view').classList.toggle('hidden',t!=='inbox');
+  $('record-view').classList.toggle('hidden',t!=='record');
+  if(t==='record'&&!speechOK) $('nospeech').style.display='block';
+}
+
+// ── service worker registration ───────────────────────────────────────────
+if('serviceWorker' in navigator){
+  window.addEventListener('load',()=>navigator.serviceWorker.register('sw.js').catch(()=>{}));
+}
+
+// ── init ──────────────────────────────────────────────────────────────────
+initBars(); renderList();
+// memos from localStorage don't have blobs/urls — note that in list
+</script>
+</body>
+</html>
